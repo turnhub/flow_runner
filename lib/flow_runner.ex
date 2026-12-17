@@ -103,11 +103,54 @@ defmodule FlowRunner do
 
   def expression_opts(vars) when is_map(vars), do: [mode: :v2]
 
+  @doc """
+  What an expression is evaluated against for a context.
+
+  Normally that is the context's variables. A consumer whose data is too large
+  or too volatile to copy into every context can instead stamp lazy roots into
+  `context.private[:expression_lazy_roots]`: a map of root name to resolver, as
+  `Expression.Context.build/2` takes for its `:lazy` option. Expressions are
+  then evaluated against a structured context, and a path that starts at one
+  of those roots is handed to its resolver instead of being looked up in the
+  variables.
+
+  Every evaluation in this library goes through here, so a lazy root is
+  visible to exit tests and block configuration as well as to templates.
+
+  With lazy roots the callbacks module receives the `Expression.Context`
+  struct rather than a map of variables, with the flow context's `private` as
+  its `private`.
+  """
+  @spec expression_context(Context.t()) :: map() | Expression.Context.t()
+  def expression_context(%Context{vars: vars, private: private} = context) do
+    case private[:expression_lazy_roots] do
+      lazy_roots when is_map(lazy_roots) and map_size(lazy_roots) > 0 ->
+        Expression.Context.build(
+          vars,
+          [lazy: lazy_roots, private: private] ++ context_normalisation(context)
+        )
+
+      _none ->
+        vars
+    end
+  end
+
+  # A structured context is evaluated as it is given: the evaluator normalises
+  # only a bare map of variables. The mode is therefore applied here, when the
+  # structured context is built.
+  @spec context_normalisation(Context.t()) :: Keyword.t()
+  defp context_normalisation(context) do
+    case expression_opts(context) do
+      [mode: :v2] -> [lowercase_keys: true, coerce_strings: true]
+      [] -> []
+    end
+  end
+
   @impl FlowRunner.Contract
   def evaluate_expression(expression, %Context{} = context) do
     Expression.evaluate!(
       expression,
-      context.vars,
+      expression_context(context),
       expression_callbacks_module(),
       expression_opts(context)
     )
@@ -117,7 +160,7 @@ defmodule FlowRunner do
   def evaluate_expression_as_string!(expression, %Context{} = context) do
     Expression.evaluate_as_string!(
       expression,
-      context.vars,
+      expression_context(context),
       expression_callbacks_module(),
       expression_opts(context)
     )
@@ -127,7 +170,7 @@ defmodule FlowRunner do
   def evaluate_expression_block(expression, %Context{} = context) do
     Expression.evaluate_block!(
       expression,
-      context.vars,
+      expression_context(context),
       expression_callbacks_module(),
       expression_opts(context)
     )

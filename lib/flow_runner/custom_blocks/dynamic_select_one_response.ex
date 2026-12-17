@@ -33,7 +33,7 @@ defmodule FlowRunner.CustomBlocks.DynamicSelectOneResponse do
     options =
       Expression.evaluate_block!(
         block.config.choice_expression,
-        context.vars,
+        FlowRunner.expression_context(context),
         FlowRunner.expression_callbacks_module(),
         FlowRunner.expression_opts(context)
       )
