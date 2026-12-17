@@ -239,7 +239,7 @@ defmodule FlowRunner.CustomBlocks.Webhook do
     # The implementation of this has been left out in the OSS version of
     # this webhooks module as we'll need to refactor it to allow this implementation
     # to be configurable in code
-    privileged_context = context.vars
+    privileged_context = FlowRunner.expression_context(context)
 
     callbacks_module =
       Application.get_env(

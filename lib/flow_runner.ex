@@ -103,11 +103,38 @@ defmodule FlowRunner do
 
   def expression_opts(vars) when is_map(vars), do: [mode: :v2]
 
+  @doc """
+  The module that decides what expressions are evaluated against, or `nil`
+  when the context's variables are used as they are.
+
+  Set with `config :flow_runner, expression_context_module: MyApp.Expressions`.
+  See `FlowRunner.ExpressionContext`.
+  """
+  @spec expression_context_module() :: module() | nil
+  def expression_context_module,
+    do: Application.get_env(:flow_runner, :expression_context_module)
+
+  @doc """
+  What an expression is evaluated against for a context.
+
+  That is the context's variables, unless the consumer has configured an
+  `expression_context_module/0`, which is then asked to build it. Every
+  evaluation in this library goes through here, so whatever the consumer
+  builds is what exit tests and block configuration see, as well as templates.
+  """
+  @spec expression_context(Context.t()) :: map() | Expression.Context.t()
+  def expression_context(%Context{vars: vars} = context) do
+    case expression_context_module() do
+      nil -> vars
+      module -> module.build(context)
+    end
+  end
+
   @impl FlowRunner.Contract
   def evaluate_expression(expression, %Context{} = context) do
     Expression.evaluate!(
       expression,
-      context.vars,
+      expression_context(context),
       expression_callbacks_module(),
       expression_opts(context)
     )
@@ -117,7 +144,7 @@ defmodule FlowRunner do
   def evaluate_expression_as_string!(expression, %Context{} = context) do
     Expression.evaluate_as_string!(
       expression,
-      context.vars,
+      expression_context(context),
       expression_callbacks_module(),
       expression_opts(context)
     )
@@ -127,7 +154,7 @@ defmodule FlowRunner do
   def evaluate_expression_block(expression, %Context{} = context) do
     Expression.evaluate_block!(
       expression,
-      context.vars,
+      expression_context(context),
       expression_callbacks_module(),
       expression_opts(context)
     )
