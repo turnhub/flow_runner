@@ -104,45 +104,29 @@ defmodule FlowRunner do
   def expression_opts(vars) when is_map(vars), do: [mode: :v2]
 
   @doc """
+  The module that decides what expressions are evaluated against, or `nil`
+  when the context's variables are used as they are.
+
+  Set with `config :flow_runner, expression_context_module: MyApp.Expressions`.
+  See `FlowRunner.ExpressionContext`.
+  """
+  @spec expression_context_module() :: module() | nil
+  def expression_context_module,
+    do: Application.get_env(:flow_runner, :expression_context_module)
+
+  @doc """
   What an expression is evaluated against for a context.
 
-  Normally that is the context's variables. A consumer whose data is too large
-  or too volatile to copy into every context can instead stamp lazy roots into
-  `context.private[:expression_lazy_roots]`: a map of root name to resolver, as
-  `Expression.Context.build/2` takes for its `:lazy` option. Expressions are
-  then evaluated against a structured context, and a path that starts at one
-  of those roots is handed to its resolver instead of being looked up in the
-  variables.
-
-  Every evaluation in this library goes through here, so a lazy root is
-  visible to exit tests and block configuration as well as to templates.
-
-  With lazy roots the callbacks module receives the `Expression.Context`
-  struct rather than a map of variables, with the flow context's `private` as
-  its `private`.
+  That is the context's variables, unless the consumer has configured an
+  `expression_context_module/0`, which is then asked to build it. Every
+  evaluation in this library goes through here, so whatever the consumer
+  builds is what exit tests and block configuration see, as well as templates.
   """
   @spec expression_context(Context.t()) :: map() | Expression.Context.t()
-  def expression_context(%Context{vars: vars, private: private} = context) do
-    case private[:expression_lazy_roots] do
-      lazy_roots when is_map(lazy_roots) and map_size(lazy_roots) > 0 ->
-        Expression.Context.build(
-          vars,
-          [lazy: lazy_roots, private: private] ++ context_normalisation(context)
-        )
-
-      _none ->
-        vars
-    end
-  end
-
-  # A structured context is evaluated as it is given: the evaluator normalises
-  # only a bare map of variables. The mode is therefore applied here, when the
-  # structured context is built.
-  @spec context_normalisation(Context.t()) :: Keyword.t()
-  defp context_normalisation(context) do
-    case expression_opts(context) do
-      [mode: :v2] -> [lowercase_keys: true, coerce_strings: true]
-      [] -> []
+  def expression_context(%Context{vars: vars} = context) do
+    case expression_context_module() do
+      nil -> vars
+      module -> module.build(context)
     end
   end
 
